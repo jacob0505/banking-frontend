@@ -1,4 +1,4 @@
-const API_URL = 'https://banking-system-production-d100.up.railway.app/api';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://banking-system-x5i5.onrender.com/api';
 
 function getHeaders() {
     const token = localStorage.getItem('token');
