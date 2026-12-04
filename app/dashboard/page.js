@@ -1,7 +1,6 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { getAccounts, createAccount, deposit, withdraw, transfer, getTransactions, deleteAccount } from '../api';
-
 
 export default function Dashboard() {
     const [username, setUsername] = useState('');
@@ -22,6 +21,10 @@ export default function Dashboard() {
     const [txId, setTxId] = useState('');
     const [message, setMessage] = useState({ text: '', ok: true });
 
+    // 防止連點：loading 用來更新畫面，busy 用來即時擋住重複請求
+    const [loading, setLoading] = useState(false);
+    const busy = useRef(false);
+
     useEffect(() => {
         setMounted(true);
         const token = localStorage.getItem('token');
@@ -35,13 +38,32 @@ export default function Dashboard() {
     if (!mounted) return null;
 
     async function loadAccounts() {
-        const data = await getAccounts();
-        setAccounts(Array.isArray(data) ? data : []);
+        try {
+            const data = await getAccounts();
+            setAccounts(Array.isArray(data) ? data : []);
+        } catch (e) {
+            showMsg('❌ Could not load accounts. Please try again.', false);
+        }
     }
 
     function showMsg(text, ok) {
         setMessage({ text, ok });
         setTimeout(() => setMessage({ text: '', ok: true }), 3000);
+    }
+
+    // 所有會改動資料的按鈕都透過這個函式執行：處理中就直接忽略新的點擊
+    async function run(action) {
+        if (busy.current) return;
+        busy.current = true;
+        setLoading(true);
+        try {
+            await action();
+        } catch (e) {
+            showMsg('❌ Network error. Please try again.', false);
+        } finally {
+            busy.current = false;
+            setLoading(false);
+        }
     }
 
     const toggleDark = () => {
@@ -102,6 +124,7 @@ export default function Dashboard() {
     ];
 
     const inputClass = "w-full border dark:border-gray-700 rounded-xl px-4 py-3 mb-3 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
+    const disabledClass = "disabled:opacity-50 disabled:cursor-not-allowed";
 
     return (
         <div className={darkMode ? 'dark' : ''}>
@@ -141,8 +164,13 @@ export default function Dashboard() {
                         <div className="bg-white dark:bg-gray-900 rounded-2xl shadow p-4 md:p-6">
                             <div className="flex justify-between items-center mb-4">
                                 <h2 className="text-lg font-bold text-blue-900 dark:text-blue-400">All Accounts</h2>
-                                <button onClick={loadAccounts} className="text-sm bg-blue-900 dark:bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-800 transition">Refresh</button>
+                                <button onClick={() => run(loadAccounts)} disabled={loading}
+                                    className={`text-sm bg-blue-900 dark:bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-800 transition ${disabledClass}`}>
+                                    {loading ? 'Loading...' : 'Refresh'}
+                                </button>
                             </div>
+
+                            {/* Mobile cards */}
                             <div className="block md:hidden space-y-3">
                                 {accounts.map(a => (
                                     <div key={a.id} className="border dark:border-gray-700 rounded-xl p-4">
@@ -151,11 +179,15 @@ export default function Dashboard() {
                                             <span className="text-green-600 font-bold">${a.balance.toFixed(2)}</span>
                                         </div>
                                         <div className="text-xs text-gray-500 mt-1">ID: {a.id} · {a.accountNumber}</div>
-                                        {/* Delete button for each account */}
-                                        <button onClick={() => handleDelete(a)} className="mt-3 text-xs bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg">Delete</button>
+                                        <button onClick={() => run(() => handleDelete(a))} disabled={loading}
+                                            className={`mt-3 text-xs bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg ${disabledClass}`}>
+                                            Delete
+                                        </button>
                                     </div>
                                 ))}
                             </div>
+
+                            {/* Desktop table */}
                             <div className="hidden md:block overflow-x-auto">
                                 <table className="w-full">
                                     <thead>
@@ -175,7 +207,10 @@ export default function Dashboard() {
                                                 <td className="p-3 text-gray-500 dark:text-gray-400">{a.accountNumber}</td>
                                                 <td className="p-3 font-semibold text-green-700 dark:text-green-400">${a.balance.toFixed(2)}</td>
                                                 <td className="p-3">
-                                                    <button onClick={() => handleDelete(a)} className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-sm">Delete</button>
+                                                    <button onClick={() => run(() => handleDelete(a))} disabled={loading}
+                                                        className={`bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-sm ${disabledClass}`}>
+                                                        Delete
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}
@@ -189,8 +224,9 @@ export default function Dashboard() {
                         <div className="bg-white dark:bg-gray-900 rounded-2xl shadow p-6 max-w-md mx-auto">
                             <h2 className="text-lg font-bold text-blue-900 dark:text-blue-400 mb-4">➕ Create Account</h2>
                             <input className={inputClass} placeholder="Owner Name" value={ownerName} onChange={e => setOwnerName(e.target.value)} />
-                            <button onClick={handleCreate} className="w-full bg-blue-900 dark:bg-blue-600 text-white py-3 rounded-xl font-semibold hover:bg-blue-800 transition">
-                                Create Account
+                            <button onClick={() => run(handleCreate)} disabled={loading}
+                                className={`w-full bg-blue-900 dark:bg-blue-600 text-white py-3 rounded-xl font-semibold hover:bg-blue-800 transition ${disabledClass}`}>
+                                {loading ? 'Processing...' : 'Create Account'}
                             </button>
                         </div>
                     )}
@@ -200,8 +236,9 @@ export default function Dashboard() {
                             <h2 className="text-lg font-bold text-green-700 dark:text-green-400 mb-4">💰 Deposit</h2>
                             <input className={inputClass} placeholder="Account ID" type="number" value={depositId} onChange={e => setDepositId(e.target.value)} />
                             <input className={inputClass} placeholder="Amount" type="number" value={depositAmount} onChange={e => setDepositAmount(e.target.value)} />
-                            <button onClick={handleDeposit} className="w-full bg-green-700 dark:bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-800 transition">
-                                Deposit
+                            <button onClick={() => run(handleDeposit)} disabled={loading}
+                                className={`w-full bg-green-700 dark:bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-800 transition ${disabledClass}`}>
+                                {loading ? 'Processing...' : 'Deposit'}
                             </button>
                         </div>
                     )}
@@ -211,8 +248,9 @@ export default function Dashboard() {
                             <h2 className="text-lg font-bold text-red-700 dark:text-red-400 mb-4">💸 Withdraw</h2>
                             <input className={inputClass} placeholder="Account ID" type="number" value={withdrawId} onChange={e => setWithdrawId(e.target.value)} />
                             <input className={inputClass} placeholder="Amount" type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
-                            <button onClick={handleWithdraw} className="w-full bg-red-600 dark:bg-red-700 text-white py-3 rounded-xl font-semibold hover:bg-red-700 transition">
-                                Withdraw
+                            <button onClick={() => run(handleWithdraw)} disabled={loading}
+                                className={`w-full bg-red-600 dark:bg-red-700 text-white py-3 rounded-xl font-semibold hover:bg-red-700 transition ${disabledClass}`}>
+                                {loading ? 'Processing...' : 'Withdraw'}
                             </button>
                         </div>
                     )}
@@ -223,8 +261,9 @@ export default function Dashboard() {
                             <input className={inputClass} placeholder="From Account ID" type="number" value={fromId} onChange={e => setFromId(e.target.value)} />
                             <input className={inputClass} placeholder="To Account ID" type="number" value={toId} onChange={e => setToId(e.target.value)} />
                             <input className={inputClass} placeholder="Amount" type="number" value={transferAmount} onChange={e => setTransferAmount(e.target.value)} />
-                            <button onClick={handleTransfer} className="w-full bg-blue-600 dark:bg-blue-700 text-white py-3 rounded-xl font-semibold hover:bg-blue-700 transition">
-                                Transfer
+                            <button onClick={() => run(handleTransfer)} disabled={loading}
+                                className={`w-full bg-blue-600 dark:bg-blue-700 text-white py-3 rounded-xl font-semibold hover:bg-blue-700 transition ${disabledClass}`}>
+                                {loading ? 'Processing...' : 'Transfer'}
                             </button>
                         </div>
                     )}
@@ -235,10 +274,13 @@ export default function Dashboard() {
                             <div className="flex gap-3 mb-4">
                                 <input className="flex-1 border dark:border-gray-700 rounded-xl px-4 py-3 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     placeholder="Account ID" type="number" value={txId} onChange={e => setTxId(e.target.value)} />
-                                <button onClick={handleGetTransactions} className="bg-blue-900 dark:bg-blue-600 text-white px-5 py-3 rounded-xl font-semibold hover:bg-blue-800 transition text-sm">
-                                    Search
+                                <button onClick={() => run(handleGetTransactions)} disabled={loading}
+                                    className={`bg-blue-900 dark:bg-blue-600 text-white px-5 py-3 rounded-xl font-semibold hover:bg-blue-800 transition text-sm ${disabledClass}`}>
+                                    {loading ? 'Searching...' : 'Search'}
                                 </button>
                             </div>
+
+                            {/* Mobile cards */}
                             <div className="block md:hidden space-y-3">
                                 {transactions.map(t => (
                                     <div key={t.id} className="border dark:border-gray-700 rounded-xl p-4">
@@ -256,6 +298,8 @@ export default function Dashboard() {
                                     </div>
                                 ))}
                             </div>
+
+                            {/* Desktop table */}
                             <div className="hidden md:block overflow-x-auto">
                                 <table className="w-full">
                                     <thead>
