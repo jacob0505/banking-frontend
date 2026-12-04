@@ -63,3 +63,11 @@ export async function getTransactions(id) {
     const res = await fetch(`${API_URL}/accounts/${id}/transactions`, { headers: getHeaders() });
     return res.json();
 }
+
+export async function deleteAccount(id) {
+    const res = await fetch(`${API_URL}/accounts/${id}`, {
+        method: 'DELETE', headers: getHeaders()
+    });
+    const data = await res.json().catch(() => ({}));
+    return { data, ok: res.ok };
+}

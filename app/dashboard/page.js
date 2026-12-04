@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { getAccounts, createAccount, deposit, withdraw, transfer, getTransactions } from '../api';
+import { getAccounts, createAccount, deposit, withdraw, transfer, getTransactions, deleteAccount } from '../api';
+
 
 export default function Dashboard() {
     const [username, setUsername] = useState('');
@@ -78,6 +79,13 @@ export default function Dashboard() {
         setTransactions(Array.isArray(data) ? data : []);
     }
 
+    async function handleDelete(a) {
+        if (!confirm(`Delete account ${a.accountNumber} (${a.ownerName})?`)) return;
+        const { data, ok } = await deleteAccount(a.id);
+        showMsg(ok ? '✅ Account deleted' : `❌ ${data.message || 'Delete failed'}`, ok);
+        if (ok) loadAccounts();
+    }
+
     function logout() {
         localStorage.removeItem('token');
         localStorage.removeItem('username');
@@ -143,6 +151,8 @@ export default function Dashboard() {
                                             <span className="text-green-600 font-bold">${a.balance.toFixed(2)}</span>
                                         </div>
                                         <div className="text-xs text-gray-500 mt-1">ID: {a.id} · {a.accountNumber}</div>
+                                        {/* Delete button for each account */}
+                                        <button onClick={() => handleDelete(a)} className="mt-3 text-xs bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg">Delete</button>
                                     </div>
                                 ))}
                             </div>
@@ -153,7 +163,8 @@ export default function Dashboard() {
                                             <th className="p-3 text-left rounded-tl-xl">ID</th>
                                             <th className="p-3 text-left">Owner</th>
                                             <th className="p-3 text-left">Account No.</th>
-                                            <th className="p-3 text-left rounded-tr-xl">Balance</th>
+                                            <th className="p-3 text-left">Balance</th>
+                                            <th className="p-3 text-left rounded-tr-xl">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -163,6 +174,9 @@ export default function Dashboard() {
                                                 <td className="p-3 font-medium dark:text-white">{a.ownerName}</td>
                                                 <td className="p-3 text-gray-500 dark:text-gray-400">{a.accountNumber}</td>
                                                 <td className="p-3 font-semibold text-green-700 dark:text-green-400">${a.balance.toFixed(2)}</td>
+                                                <td className="p-3">
+                                                    <button onClick={() => handleDelete(a)} className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-sm">Delete</button>
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>
