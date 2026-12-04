@@ -24,6 +24,7 @@ export default function Dashboard() {
     // 防止連點：loading 用來更新畫面，busy 用來即時擋住重複請求
     const [loading, setLoading] = useState(false);
     const busy = useRef(false);
+    const pendingTransfer = useRef(null);
 
     useEffect(() => {
         setMounted(true);
@@ -91,7 +92,13 @@ export default function Dashboard() {
     }
 
     async function handleTransfer() {
-        const { data, ok } = await transfer(fromId, toId, transferAmount);
+        // 同一筆轉帳意圖（帳號和金額相同）沿用同一個 key，重試時後端才認得出來
+        const sig = `${fromId}-${toId}-${transferAmount}`;
+        if (!pendingTransfer.current || pendingTransfer.current.sig !== sig) {
+            pendingTransfer.current = { sig, key: crypto.randomUUID() };
+        }
+        const { data, ok } = await transfer(fromId, toId, transferAmount, pendingTransfer.current.key);
+        pendingTransfer.current = null; // 收到後端回應，這次意圖結束
         showMsg(ok ? `✅ Transferred!` : `❌ ${data.message}`, ok);
         if (ok) loadAccounts();
     }

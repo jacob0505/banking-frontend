@@ -52,9 +52,10 @@ export async function withdraw(id, amount) {
     return { data: await res.json(), ok: res.ok };
 }
 
-export async function transfer(fromId, toId, amount) {
+export async function transfer(fromId, toId, amount, idempotencyKey) {
     const res = await fetch(`${API_URL}/accounts/transfer?fromId=${fromId}&toId=${toId}&amount=${amount}`, {
-        method: 'POST', headers: getHeaders()
+        method: 'POST',
+        headers: { ...getHeaders(), 'Idempotency-Key': idempotencyKey }
     });
     return { data: await res.json(), ok: res.ok };
 }
